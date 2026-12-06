@@ -10,7 +10,7 @@
         "tvTypes": ["Anime", "AnimeMovie"],
         "version": 1,
         "internalName": "Anichin",
-        "url": "https://github.com/Mochizhouuu/anichin-cloudstream/raw/builds/Anichin.cs3",
+        "url": "https://cdn.jsdelivr.net/gh/Mochizhouuu/anichin-cloudstream@builds/Anichin.cs3",
         "name": "Anichin"
     }
 ]
