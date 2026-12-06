@@ -30,7 +30,7 @@ Ekstensi CloudStream 3 (MainAPI) untuk [anichin.moe](https://anichin.moe/) — f
    ```
 2. Commit hasil `Anichin/build/Anichin.cs3` + `plugins.json` ke branch `builds` (CI sudah otomatis melakukan ini saat push ke `main`).
 3. Di CloudStream 3: **Ekstensi** → **Repo Ekstensi** → tambah
-   `https://github.com/Mochizhouuu/anichin-cloudstream/raw/main/plugins.json`
+   `https://github.com/Mochizhouuu/MochiExt/raw/main/plugins.json`
 
 ### Opsi 3 — Build APK
 ```bash

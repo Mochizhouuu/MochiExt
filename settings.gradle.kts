@@ -1,4 +1,4 @@
-rootProject.name = "anichin-cloudstream"
+rootProject.name = "MochiExt"
 
 File(rootDir, ".").eachDir { dir ->
     if (dir.name != ".git" && dir.name != ".github" && dir.name != ".gradle" && File(dir, "build.gradle.kts").exists()) {
