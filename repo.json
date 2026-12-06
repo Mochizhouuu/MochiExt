@@ -3,6 +3,6 @@
     "description": "CloudStream 3 extension untuk Anichin (anichin.moe) - fansub donghua Sub Indo",
     "manifestVersion": 1,
     "pluginLists": [
-        "https://cdn.jsdelivr.net/gh/Mochizhouuu/anichin-cloudstream@main/plugins.json"
+        "https://raw.githubusercontent.com/Mochizhouuu/anichin-cloudstream/main/plugins.json"
     ]
 }
