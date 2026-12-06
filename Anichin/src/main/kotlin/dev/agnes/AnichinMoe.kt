@@ -11,6 +11,12 @@ import com.lagradost.cloudstream3.utils.newExtractorLink
 import org.jsoup.nodes.Document
 
 class AnichinMoe : MainAPI() {
+    // Gambar anichin.moe hanya bisa diakses dengan Referer + browser UA (hotlink protection)
+    private val imgHeaders = mapOf(
+        "Referer" to "https://anichin.moe/",
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
+    )
+
     override var mainUrl = "https://anichin.moe"
     override var name = "Anichin"
     override val hasMainPage = true
@@ -55,6 +61,7 @@ class AnichinMoe : MainAPI() {
 
             out += newAnimeSearchResponse(title, url, tvType) {
                 this.posterUrl = poster
+                this.posterHeaders = imgHeaders
             }
         }
         return out
@@ -166,6 +173,7 @@ class AnichinMoe : MainAPI() {
 
         return newAnimeLoadResponse(title, fullUrl, tvType) {
             this.posterUrl = poster
+            this.posterHeaders = imgHeaders
             plot = synopsis
             showStatus = status
             this.year = year
