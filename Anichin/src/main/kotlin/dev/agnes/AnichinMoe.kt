@@ -25,11 +25,12 @@ class AnichinMoe : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = mainPageOf(
-        "$mainUrl/anime?order=latest" to "Donghua Terbaru",
-        "$mainUrl/anime?order=popular" to "Donghua Populer",
-        "$mainUrl/anime?order=rating" to "Donghua Teratas",
-        "$mainUrl/anime?type=donghua&status=ongoing" to "Ongoing",
-        "$mainUrl/anime?type=donghua&status=completed" to "Tamat"
+        "$mainUrl/anime?order=latest" to "Terbaru",
+        "$mainUrl/anime?order=popular" to "Populer",
+        "$mainUrl/anime?order=rating" to "Rating Tertinggi",
+        "$mainUrl/anime?status=ongoing" to "Ongoing",
+        "$mainUrl/anime?status=completed" to "Tamat",
+        "$mainUrl/anime?type=movie" to "Movie"
     )
 
     // ---------- List & Search ----------
@@ -68,15 +69,14 @@ class AnichinMoe : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        // MainPageRequest only exposes `name`; map page name -> URL + pagination query.
-        val (base, query) = when (request.name) {
-            "Donghua" -> "https://anichin.moe/anime/" to "status=&type=&order=update"
-            "Series" -> "https://anichin.moe/series/" to "status=&type=&order=update"
-            else -> mainUrl to ""
-        }
+        // KMP MainPageRequest: url ada di `data`. Paginasi pakai query param ?page=N.
+        val base = request.data
         val url = if (page > 1) {
-            val q = if (query.isEmpty()) "" else "&$query"
-            "$base" + "page/$page/?$q"
+            val i = base.indexOf('?')
+            val path = if (i == -1) base else base.substring(0, i)
+            val query = if (i == -1) "" else base.substring(i + 1)
+            val q = if (query.isEmpty()) "page=$page" else "$query&page=$page"
+            "$path?$q"
         } else base
 
         val doc = app.get(url).document
