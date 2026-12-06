@@ -61,13 +61,16 @@ class AnichinMoe : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        // MainPageRequest only exposes `name`; map page name -> URL + pagination query.
+        val (base, query) = when (request.name) {
+            "Donghua" -> "https://anichin.moe/anime/" to "status=&type=&order=update"
+            "Series" -> "https://anichin.moe/series/" to "status=&type=&order=update"
+            else -> mainUrl to ""
+        }
         val url = if (page > 1) {
-            val parts = request.url.split("?")
-            val base = parts[0].removeSuffix("/")
-            val query = if (parts.size > 1) parts[1] else ""
-            val q = if (query.isEmpty()) "" else "?$query"
-            "$base/page/$page/$q"
-        } else request.url
+            val q = if (query.isEmpty()) "" else "&$query"
+            "$base" + "page/$page/?$q"
+        } else base
 
         val doc = app.get(url).document
         return newHomePageResponse(request.name, parseCards(doc))
