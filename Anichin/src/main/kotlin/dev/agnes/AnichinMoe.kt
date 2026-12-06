@@ -17,7 +17,6 @@ class AnichinMoe : MainAPI() {
     override var lang = "id"
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
-    override val iconsUrl = "https://anichin.moe/favicon.ico"
 
     override val mainPage = mainPageOf(
         "$mainUrl/anime?order=latest" to "Donghua Terbaru",
@@ -30,34 +29,35 @@ class AnichinMoe : MainAPI() {
     // ---------- List & Search ----------
 
     private fun parseCards(doc: Document): List<SearchResponse> {
-        return doc.select("div.listupd article.bs").mapNotNull { item ->
-            val a = item.selectFirst(".bsx > a") ?: item.selectFirst("a[itemprop=url]")
-                ?: return@mapNotNull null
-            val url = fixUrl(a.attr("href")).trim().ifBlank { return@mapNotNull null }
-            val title = a.attr("title").trim()
-                .ifBlank { item.selectFirst(".tt")?.ownText()?.trim() ?: "" }
-                .ifBlank { return@mapNotNull null }
+        val seen = HashSet<String>()
+        val out = mutableListOf<SearchResponse>()
 
-            val poster = item.selectFirst(".limit img")?.let { img ->
-                (img.attr("src").ifBlank { img.attr("data-src") }).trim().ifBlank { null }
-            }?.let { fixUrl(it) }
+        doc.select("div.listupd article.bs").forEach { item ->
+            val a = item.selectFirst(".bsx > a") ?: item.selectFirst("a[itemprop=url]")
+                ?: return@forEach
+            val url = fixUrl(a.attr("href")).trim()
+            if (url.isEmpty() || !seen.add(url)) return@forEach
+
+            val t1 = a.attr("title").trim()
+            val title = if (t1.isNotEmpty()) t1 else (item.selectFirst(".tt")?.ownText()?.trim() ?: "")
+            if (title.isEmpty()) return@forEach
+
+            var poster: String? = null
+            val img = item.selectFirst(".limit img")
+            if (img != null) {
+                val srcAttr = img.attr("src")
+                val finalSrc = if (srcAttr.isNotEmpty()) srcAttr else img.attr("data-src")
+                if (finalSrc.isNotEmpty()) poster = fixUrl(finalSrc.trim())
+            }
 
             val typeText = item.selectFirst(".typez")?.text()?.trim()
             val tvType = if (typeText.equals("Movie", true)) TvType.AnimeMovie else TvType.Anime
 
-            val statusText = item.selectFirst(".bt .epx")?.text()?.trim()
-                ?: item.selectFirst(".limit .status")?.text()?.trim()
-            val status = when {
-                statusText?.contains("Ongoing", true) == true -> ShowStatus.Ongoing
-                statusText?.contains("Completed", true) == true -> ShowStatus.Completed
-                else -> null
-            }
-
-            newAnimeSearchResponse(title, url, tvType) {
+            out += newAnimeSearchResponse(title, url, tvType) {
                 this.posterUrl = poster
-                this.status = status
             }
-        }.distinctBy { it.url }
+        }
+        return out
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -74,32 +74,31 @@ class AnichinMoe : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val doc = app.get("$mainUrl/?s=${urlencode(query)}").document
+        val doc = app.get("$mainUrl/?s=${java.net.URLEncoder.encode(query, "UTF-8")}").document
         return parseCards(doc)
     }
 
     // ---------- Load (series / episode page) ----------
 
     private fun parseEpisodes(doc: Document): List<Episode> {
-        return doc.select(".eplister ul li a").mapNotNull { a ->
-            val href = fixUrl(a.attr("href")).trim().ifBlank { return@mapNotNull null }
+        val out = mutableListOf<Episode>()
+        doc.select(".eplister ul li a").forEach { a ->
+            val href = fixUrl(a.attr("href")).trim()
+            if (href.isEmpty()) return@forEach
             val numText = a.selectFirst(".epl-num")?.text()?.trim() ?: ""
             val titleText = a.selectFirst(".epl-title")?.text()?.trim() ?: ""
-            val dateText = a.selectFirst(".epl-date")?.text()?.trim()
-            val epNum = numText.toIntOrNull()
+            val num = numText.toIntOrNull()
+            val cleanTitle = titleText.replace(Regex("Subtitle Indonesia\\b"), "").trim()
 
-            newEpisode(href) {
-                episode = epNum
-                name = if (epNum != null) {
-                    "Episode $epNum"
-                } else {
-                    titleText.replace(Regex("Subtitle Indonesia\\b"), "").trim().ifBlank {
-                        numText.ifBlank { "Special" }
-                    }
-                }
-                if (dateText.isNotEmpty()) this.releaseDate = dateText
+            out += newEpisode(href) {
+                this.episode = num
+                this.name = if (num != null) "Episode $num"
+                else if (cleanTitle.isNotEmpty()) cleanTitle
+                else if (numText.isNotEmpty()) numText
+                else "Special"
             }
         }
+        return out
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -113,55 +112,61 @@ class AnichinMoe : MainAPI() {
             runCatching { app.get(seriesHref).document }.getOrNull() ?: doc
         } else doc
 
-        val title = seriesDoc.selectFirst(".infox h1.entry-title")?.text()?.trim()
-            ?: doc.selectFirst(".infolimit h2[itemprop='partOfSeries']")?.text()?.trim()
-            ?: doc.selectFirst("h1.entry-title")?.text()?.trim()
+        val t1 = seriesDoc.selectFirst(".infox h1.entry-title")?.text()?.trim()
+        val t2 = doc.selectFirst(".infolimit h2[itemprop='partOfSeries']")?.text()?.trim()
+        val t3 = doc.selectFirst("h1.entry-title")?.text()?.trim()
+        val title = if (!t1.isNullOrEmpty()) t1 else if (!t2.isNullOrEmpty()) t2 else t3
             ?: throw ErrorLoadingException("Title tidak ditemukan")
 
-        val poster = seriesDoc.selectFirst(".thumbook img, .thumb img")?.let { img ->
-            (img.attr("src").ifBlank { img.attr("data-src") }).trim().ifBlank { null }
-        }?.let { fixUrl(it) }
-            ?: seriesDoc.selectFirst("meta[property='og:image']")?.attr("content")?.let { fixUrl(it) }
+        var poster: String? = null
+        val img = seriesDoc.selectFirst(".thumbook img, .thumb img")
+        if (img != null) {
+            val srcAttr = img.attr("src")
+            val finalSrc = if (srcAttr.isNotEmpty()) srcAttr else img.attr("data-src")
+            if (finalSrc.isNotEmpty()) poster = fixUrl(finalSrc.trim())
+        }
+        if (poster == null) {
+            poster = seriesDoc.selectFirst("meta[property='og:image']")?.attr("content")
+                ?.let { fixUrl(it) }
+        }
 
-        val synopsis = seriesDoc.selectFirst(".bixbox.synp .entry-content")?.text()?.trim()
-            ?.ifBlank { null }
-            ?: seriesDoc.selectFirst(".entry-content")?.text()?.trim()?.ifBlank { null }
+        val s1 = seriesDoc.selectFirst(".bixbox.synp .entry-content")?.text()?.trim()
+        val s2 = seriesDoc.selectFirst(".entry-content")?.text()?.trim()
+        val synopsis = if (!s1.isNullOrEmpty()) s1 else s2?.takeIf { it.isNotEmpty() }
 
-        val tags = seriesDoc.select(".genxed a").mapNotNull {
-            it.text().trim().takeIf { t -> t.isNotEmpty() }
-        }.distinct()
+        val tags = seriesDoc.select(".genxed a")
+            .mapNotNull { it.text().trim().takeIf { t -> t.isNotEmpty() } }
+            .distinct()
 
-        val statusText = seriesDoc.selectFirst(".spe span:contains(Status)")?.text()?.trim()
-            ?: ""
+        val statusText = seriesDoc.selectFirst(".spe span:contains(Status)")?.text()?.trim() ?: ""
         val status = when {
             statusText.contains("Ongoing", true) -> ShowStatus.Ongoing
             statusText.contains("Completed", true) -> ShowStatus.Completed
             else -> null
         }
 
-        val year = Regex("""\b(19|20)\d{2}\b""")
-            .find(seriesDoc.selectFirst(".spe span:contains(Tanggal rilis)")?.text() ?: "")
+        val yearText = seriesDoc.selectFirst(".spe span:contains(Tanggal rilis)")?.text() ?: ""
+        val year = Regex("""\b(19|20)\d{2}\b""").find(yearText)
             ?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-        val studio = seriesDoc.selectFirst(".spe span:contains(Studio)")?.ownText()
-            ?.replace("Studio:", "").trim().ifBlank { null }
+        val studioRaw = seriesDoc.selectFirst(".spe span:contains(Studio)")?.ownText()
+        val studio = studioRaw?.replace("Studio:", "")?.trim()?.takeIf { it.isNotEmpty() }
 
-        val typeText = seriesDoc.selectFirst(".spe span:contains(Tipe)")?.ownText()
-            ?.replace("Tipe:", "").trim()
-        val tvType = if (typeText?.contains("Movie", true) == true) TvType.AnimeMovie
-        else TvType.Anime
+        val typeRaw = seriesDoc.selectFirst(".spe span:contains(Tipe)")?.ownText()
+        val typeText = typeRaw?.replace("Tipe:", "")?.trim()
+        val tvType = if (typeText?.contains("Movie", true) == true) TvType.AnimeMovie else TvType.Anime
 
         // Site lists episodes newest-first; reverse to chronological
         val episodes = parseEpisodes(seriesDoc).reversed()
 
-        // Fallback when there is no episode list yet (upcoming / tanpa episodelist)
+        val allTags = if (studio != null) tags + studio else tags
+
         return newAnimeLoadResponse(title, fullUrl, tvType) {
             this.posterUrl = poster
             plot = synopsis
             showStatus = status
             this.year = year
-            this.tags = tags
-            if (!studio.isNullOrEmpty()) this.tags.add(studio)
+            this.tags = allTags
             addEpisodes(DubStatus.Subbed, episodes)
         }
     }
@@ -174,8 +179,9 @@ class AnichinMoe : MainAPI() {
         if (enc.startsWith("http")) return enc
         return try {
             val decoded = String(android.util.Base64.decode(enc, android.util.Base64.DEFAULT)).trim()
-            Regex("""src=["']?([^"'>\s]+)""", RegexOption.IGNORE_CASE).find(decoded)?.groupValues?.getOrNull(1)?.trim()
-                ?: Regex("""https?://[^\s"'<>]+""").find(decoded)?.value
+            val m = Regex("""src=["']?([^"'>\s]+)""", RegexOption.IGNORE_CASE).find(decoded)
+                ?: Regex("""https?://[^\s"'<>]+""").find(decoded)
+            m?.groupValues?.getOrNull(1)?.trim() ?: m?.value
         } catch (_: Exception) { null }
     }
 
@@ -189,7 +195,10 @@ class AnichinMoe : MainAPI() {
         val sources = mutableListOf<String>()
 
         doc.select("#pembed iframe[src], .player-embed iframe[src], #embed_holder iframe[src]")
-            .forEach { s -> val src = it.attr("src").trim(); if (src.isNotEmpty()) sources += src }
+            .forEach { iframe ->
+                val src = iframe.attr("src").trim()
+                if (src.isNotEmpty()) sources += src
+            }
 
         doc.select("select.mirror option").forEach { opt ->
             val src = decodeMirrorOption(opt)
@@ -208,32 +217,36 @@ class AnichinMoe : MainAPI() {
         data: String,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
-    ): Boolean = try {
-        when {
-            src.contains("rumble.com/embed") || src.contains("rumble.com/#!/") ->
-                extractRumble(src, callback)
+    ): Boolean {
+        return try {
+            when {
+                src.contains("rumble.com/embed") || src.contains("rumble.com/#!/") ->
+                    extractRumble(src, callback)
 
-            src.contains("ok.ru") ->
-                extractOkru(src, callback)
+                src.contains("ok.ru") ->
+                    extractOkru(src, callback)
 
-            src.contains("morencius.com") || src.contains("vidhide") ||
-            src.contains("minochinos.com") || src.contains("bingezove.com") ||
-            src.contains("vidara.to") ->
-                extractPackedVidHide(src, callback)
+                src.contains("morencius.com") || src.contains("vidhide") ||
+                src.contains("minochinos.com") || src.contains("bingezove.com") ||
+                src.contains("vidara.to") ->
+                    extractPackedVidHide(src, callback)
 
-            src.contains("player.nunadrama.sbs") || src.contains("geo.dailymotion.com") -> {
-                val videoId = Regex("""video=([a-zA-Z0-9]+)""").find(src)
-                    ?.groupValues?.getOrNull(1)
-                    ?: return@try false
-                extractDailymotion(videoId, callback)
+                src.contains("player.nunadrama.sbs") || src.contains("geo.dailymotion.com") -> {
+                    val videoId = Regex("""video=([a-zA-Z0-9]+)""").find(src)
+                        ?.groupValues?.getOrNull(1)
+                    if (videoId == null) false
+                    else extractDailymotion(videoId, callback)
+                }
+
+                else -> {
+                    loadExtractor(src, data, subtitleCallback, callback)
+                    true
+                }
             }
-
-            else -> {
-                loadExtractor(src, data, subtitleCallback, callback)
-                true
-            }
+        } catch (_: Exception) {
+            false
         }
-    } catch (_: Exception) { false }
+    }
 
     /** Rumble mirror: multi-quality via embedJS API, fallback hls-vod playlist */
     private suspend fun extractRumble(url: String, callback: (ExtractorLink) -> Unit): Boolean {
@@ -246,12 +259,12 @@ class AnichinMoe : MainAPI() {
                 referer = "https://rumble.com/").text
             val json = tryParseJson<Map<String, Any?>>(text) ?: throw ErrorLoadingException("bad json")
             val ua = json["ua"] as? Map<*, *> ?: throw ErrorLoadingException("no ua")
-            ua.forEach { (qKey, v) ->
-                val q = qKey.toString().toIntOrNull() ?: return@forEach
-                val streamUrl = (v as? List<*>)?.firstOrNull()?.toString()
-                    ?: (v as? String)?.trim()
-                if (streamUrl.isNullOrBlank()) return@forEach
-                val quality = when (q) {
+            ua.forEach { (key, value) ->
+                val qInt = key.toString().toIntOrNull() ?: return@forEach
+                val list = value as? List<*> ?: return@forEach
+                val streamUrl = list.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }
+                    ?: return@forEach
+                val qual = when (qInt) {
                     1080 -> Qualities.P1080
                     720 -> Qualities.P720
                     480 -> Qualities.P480
@@ -260,8 +273,8 @@ class AnichinMoe : MainAPI() {
                     else -> Qualities.Unknown
                 }
                 callback(
-                    newExtractorLink("Rumble", "Rumble ${qKey}p".trim(), streamUrl) {
-                        this.quality = quality.value
+                    newExtractorLink("Rumble", "Rumble ${qInt}p", streamUrl) {
+                        this.quality = qual.value
                         this.type = if (streamUrl.endsWith(".m3u8")) ExtractorLinkType.M3U8
                         else ExtractorLinkType.VIDEO
                         this.headers = mapOf("Referer" to "https://rumble.com/")
@@ -276,21 +289,23 @@ class AnichinMoe : MainAPI() {
                 val html = app.get("https://rumble.com/embed/$id/",
                     referer = "https://rumble.com/").text
                 val m3u8 = Regex("""https:\\/?/?rumble\.com\\/?/hls-vod\\/?/[a-zA-Z0-9-]+\\/?/playlist\.m3u8""")
-                    .find(html)?.value
-                    ?.replace("\\/", "/")
+                    .find(html)?.value?.replace("\\/", "/")
                 if (!m3u8.isNullOrBlank()) {
-                    val links = M3u8Helper.generateM3u8("Rumble", m3u8, null,
-                        mapOf("Referer" to "https://rumble.com/"))
+                    val links = M3u8Helper.generateM3u8(
+                        source = "Rumble",
+                        streamUrl = m3u8,
+                        referer = "https://rumble.com/",
+                        headers = mapOf("Referer" to "https://rumble.com/")
+                    )
                     if (links.isNotEmpty()) {
                         links.forEach { callback(it) }
-                        found = true
                     } else {
                         callback(newExtractorLink("Rumble", "Rumble (hls)", m3u8) {
                             this.type = ExtractorLinkType.M3U8
                             this.headers = mapOf("Referer" to "https://rumble.com/")
                         })
-                        found = true
                     }
+                    found = true
                 }
             } catch (_: Exception) { }
         }
@@ -342,7 +357,6 @@ class AnichinMoe : MainAPI() {
         try {
             val html = app.get(url, referer = mainUrl).text
 
-            // Direct m3u8 in raw page first
             var m3u8Url = Regex("""['"]file['"]\s*:\s*['"]((?:[^'"]|\\.)*+)['"]""")
                 .find(html)?.groupValues?.getOrNull(1)
                 ?: Regex("""https?://[^\s"'<>]+\.m3u8[^\s"'<>]*""").find(html)?.value
@@ -396,10 +410,12 @@ class AnichinMoe : MainAPI() {
             val json = tryParseJson<Map<String, Any?>>(app.get(
                 "https://api.dailymotion.com/video/$videoId?fields=title,id&limit=1",
                 referer = mainUrl).text) ?: throw ErrorLoadingException("dm json")
-            val realId = json["id"]?.toString()?.ifBlank { videoId } ?: videoId
+            val realId = json["id"]?.toString()?.let { if (it.isEmpty()) videoId else it } ?: videoId
 
             var found = false
-            listOf("720" to Qualities.P720, "480" to Qualities.P480).forEach { (q, quality) ->
+            listOf("720" to Qualities.P720, "480" to Qualities.P480).forEach { pair ->
+                val q = pair.first
+                val quality = pair.second
                 val qJson = tryParseJson<Map<String, Any?>>(app.get(
                     "https://api.dailymotion.com/video/$realId?url=$q&fields=url_$q",
                     referer = mainUrl).text) ?: return@forEach
