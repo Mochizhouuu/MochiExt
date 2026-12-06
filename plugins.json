@@ -1,0 +1,16 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://anichin.moe&sz=%size%",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Mochizhouuu/anichin-cloudstream",
+        "fileSize": 0,
+        "status": 1,
+        "language": "id",
+        "authors": ["Mochizhouuu"],
+        "tvTypes": ["Anime", "AnimeMovie"],
+        "version": 1,
+        "internalName": "Anichin",
+        "url": "https://github.com/Mochizhouuu/anichin-cloudstream/raw/builds/Anichin.cs3",
+        "name": "Anichin"
+    }
+]
