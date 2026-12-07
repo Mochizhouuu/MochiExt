@@ -105,6 +105,7 @@ class AnichinMoe : MainAPI() {
             if (href.isEmpty()) return@forEach
             val numText = a.selectFirst(".epl-num")?.text()?.trim() ?: ""
             val titleText = a.selectFirst(".epl-title")?.text()?.trim() ?: ""
+            val dateText = a.selectFirst(".epl-date")?.text()?.trim()
             val num = numText.toIntOrNull()
             val cleanTitle = titleText.replace(Regex("Subtitle Indonesia\\b"), "").trim()
 
@@ -114,6 +115,7 @@ class AnichinMoe : MainAPI() {
                 else if (cleanTitle.isNotEmpty()) cleanTitle
                 else if (numText.isNotEmpty()) numText
                 else "Special"
+                if (dateText.isNotEmpty()) addDate(dateText, "MMMM d, yyyy")
             }
         }
         return out
