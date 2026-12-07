@@ -119,9 +119,9 @@ class Animexin : MainAPI() {
             else -> null
         }
 
-        val rating = Regex("""([0-9]+(?:[.,][0-9]+)?)""")
+        val ratingStr = Regex("""([0-9]+(?:[.,][0-9]+)?)""")
             .find(doc.selectFirst(".ax-rating")?.text() ?: "")
-            ?.value?.replace(',', '.')?.toFloatOrNull()
+            ?.value?.replace(',', '.')
 
         val synopsis = doc.selectFirst("header")?.select("p")
             ?.map { it.text().trim() }
@@ -168,7 +168,7 @@ class Animexin : MainAPI() {
             plot = synopsis
             showStatus = status
             this.year = year
-            this.score = rating
+            addScore(ratingStr)
             this.tags = tags
             addEpisodes(DubStatus.Subbed, episodes)
         }
