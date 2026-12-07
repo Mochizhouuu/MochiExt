@@ -1,8 +1,8 @@
 {
-    "name": "Anichin CloudStream",
-    "description": "CloudStream 3 extension untuk Anichin (anichin.moe) - fansub donghua Sub Indo",
+    "name": "MochiExt",
+    "description": "Repositori ekstensi CloudStream 3: Anichin (anichin.moe) + AnimeXin (app.animexin.ch) - donghua Sub Indo",
     "manifestVersion": 1,
     "pluginLists": [
-        "https://raw.githubusercontent.com/Mochizhouuu/MochiExt/main/plugins.json"
+        "https://raw.githubusercontent.com/Mochizhouuu/MochiExt/builds/plugins.json"
     ]
 }

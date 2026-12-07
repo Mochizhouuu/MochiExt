@@ -12,5 +12,19 @@
         "internalName": "Anichin",
         "url": "https://raw.githubusercontent.com/Mochizhouuu/MochiExt/builds/Anichin.cs3",
         "name": "Anichin"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://app.animexin.ch&sz=%size%",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Mochizhouuu/MochiExt",
+        "fileSize": 0,
+        "status": 1,
+        "language": "id",
+        "authors": ["Mochizhouuu"],
+        "tvTypes": ["Anime", "AnimeMovie"],
+        "version": 1,
+        "internalName": "Animexin",
+        "url": "https://raw.githubusercontent.com/Mochizhouuu/MochiExt/builds/Animexin.cs3",
+        "name": "AnimeXin"
     }
 ]
