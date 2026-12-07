@@ -17,6 +17,13 @@ class AnichinMoe : MainAPI() {
         "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
     )
 
+    // Cloudflare anichin.moe mem-filter UA: request non-browser (curl/okhttp) dapat
+    // halaman "Attention Required" tanpa konten. Pakai browser UA + Referer utk semua fetch HTML.
+    private val pageHeaders = mapOf(
+        "Referer" to "https://anichin.moe/",
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
+    )
+
     override var mainUrl = "https://anichin.moe"
     override var name = "Anichin"
     override val hasMainPage = true
@@ -80,12 +87,12 @@ class AnichinMoe : MainAPI() {
             "$path?$q"
         } else base
 
-        val doc = app.get(url).document
+        val doc = app.get(url, headers = pageHeaders).document
         return newHomePageResponse(request.name, parseCards(doc))
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val doc = app.get("$mainUrl/?s=${java.net.URLEncoder.encode(query, "UTF-8")}").document
+        val doc = app.get("$mainUrl/?s=${java.net.URLEncoder.encode(query, "UTF-8")}", headers = pageHeaders).document
         return parseCards(doc)
     }
 
@@ -114,13 +121,13 @@ class AnichinMoe : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val fullUrl = fixUrl(url)
-        val doc = app.get(fullUrl).document
+        val doc = app.get(fullUrl, headers = pageHeaders).document
 
         // Episode pages link back to the series ("Semua Episode")
         val seriesHref = doc.selectFirst(".naveps a[aria-label='Semua Episode']")
             ?.attr("href")?.let { fixUrl(it) }
         val seriesDoc = if (seriesHref != null && seriesHref != fullUrl) {
-            runCatching { app.get(seriesHref).document }.getOrNull() ?: doc
+            runCatching { app.get(seriesHref, headers = pageHeaders).document }.getOrNull() ?: doc
         } else doc
 
         val t1 = seriesDoc.selectFirst(".infox h1.entry-title")?.text()?.trim()
@@ -203,7 +210,7 @@ class AnichinMoe : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val doc = app.get(fixUrl(data)).document
+        val doc = app.get(fixUrl(data), headers = pageHeaders).document
         val sources = mutableListOf<String>()
 
         doc.select("#pembed iframe[src], .player-embed iframe[src], #embed_holder iframe[src]")
