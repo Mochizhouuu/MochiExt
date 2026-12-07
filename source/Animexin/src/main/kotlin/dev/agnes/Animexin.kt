@@ -45,7 +45,7 @@ class Animexin : MainAPI() {
             if (url.isEmpty() || !seen.add(url)) return@forEach
 
             val title = card.selectFirst("h3.ax-poster-title a")?.text()?.trim()
-                .ifEmpty { a.attr("aria-label").substringBefore(",").trim() }
+                ?.ifEmpty { a.attr("aria-label").substringBefore(",").trim() } ?: ""
             if (title.isEmpty()) return@forEach
 
             var poster: String? = null
@@ -168,7 +168,7 @@ class Animexin : MainAPI() {
             plot = synopsis
             showStatus = status
             this.year = year
-            this.rating = rating
+            this.score = rating
             this.tags = tags
             addEpisodes(DubStatus.Subbed, episodes)
         }
@@ -314,9 +314,9 @@ class Animexin : MainAPI() {
     }
 
     /**
-     * Dailymotion: halaman player (geo.dailymotion.com/player/*.html?video=ID) memuat
-     * master playlist cdndirector.dailymotion.com. Ekstrak m3u8-nya, lalu serahkan ke
-     * M3u8Helper untuk pemilihan kualitas.
+     * Dailymotion: halaman player (mis. geo.dailymotion.com/player/xhojl.html?video=ID)
+     * memuat master playlist cdndirector.dailymotion.com. Ekstrak m3u8-nya, lalu
+     * serahkan ke M3u8Helper untuk pemilihan kualitas.
      */
     private suspend fun extractDailymotion(pageUrl: String, label: String, callback: (ExtractorLink) -> Unit): Boolean {
         try {
