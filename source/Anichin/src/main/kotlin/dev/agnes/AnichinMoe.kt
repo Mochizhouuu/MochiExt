@@ -25,7 +25,8 @@ class AnichinMoe : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = mainPageOf(
-        "$mainUrl/anime?order=latest" to "Terbaru",
+        "$mainUrl/anime?order=update" to "Terbaru",
+        "$mainUrl/anime?order=latest" to "Baru Ditambahkan",
         "$mainUrl/anime?order=popular" to "Populer",
         "$mainUrl/anime?order=rating" to "Rating Tertinggi",
         "$mainUrl/anime?status=ongoing" to "Ongoing",
