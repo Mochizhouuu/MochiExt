@@ -28,7 +28,7 @@ Ekstensi CloudStream 3 (MainAPI) untuk [anichin.moe](https://anichin.moe/) — f
    ```bash
    ./gradlew make makePluginsJson
    ```
-2. Commit hasil `Anichin/build/Anichin.cs3` + `plugins.json` ke branch `builds` (CI sudah otomatis melakukan ini saat push ke `main`).
+2. Commit hasil `source/Anichin/build/Anichin.cs3` + `plugins.json` ke branch `builds` (CI sudah otomatis melakukan ini saat push ke `main`).
 3. Di CloudStream 3: **Ekstensi** → **Repo Ekstensi** → tambah
    `https://raw.githubusercontent.com/Mochizhouuu/MochiExt/main/repo.json`
 
