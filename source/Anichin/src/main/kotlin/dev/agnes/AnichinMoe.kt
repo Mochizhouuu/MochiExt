@@ -416,34 +416,39 @@ class AnichinMoe : MainAPI() {
         } catch (_: Exception) { return false }
     }
 
-    /** Dailymotion mirror (via nunadrama/geo.dailymotion alias) */
+    /**
+     * Dailymotion mirror (via nunadrama/geo.dailymotion alias). API lama
+     * api.dailymotion.com?fields=url_720 sudah mati; sekarang pakai metadata player
+     * (master playlist m3u8 di cdndirector) yang di-load langsung oleh player.
+     */
     private suspend fun extractDailymotion(videoId: String, callback: (ExtractorLink) -> Unit): Boolean {
-        try {
+        return try {
             val json = tryParseJson<Map<String, Any?>>(app.get(
-                "https://api.dailymotion.com/video/$videoId?fields=title,id&limit=1",
-                referer = mainUrl).text) ?: throw ErrorLoadingException("dm json")
-            val realId = json["id"]?.toString()?.let { if (it.isEmpty()) videoId else it } ?: videoId
-
+                "https://www.dailymotion.com/player/metadata/video/$videoId",
+                headers = mapOf(
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36",
+                    "Referer" to "https://www.dailymotion.com/"
+                )).text
+            ) ?: return false
+            val qualities = json["qualities"] as? Map<*, *> ?: return false
             var found = false
-            listOf("720" to Qualities.P720, "480" to Qualities.P480).forEach { pair ->
-                val q = pair.first
-                val quality = pair.second
-                val qJson = tryParseJson<Map<String, Any?>>(app.get(
-                    "https://api.dailymotion.com/video/$realId?url=$q&fields=url_$q",
-                    referer = mainUrl).text) ?: return@forEach
-                val streamUrl = qJson["url_$q"]?.toString()?.trim()
-                if (streamUrl.isNullOrBlank()) return@forEach
-                callback(
-                    newExtractorLink("Dailymotion", "Dailymotion ${q}p", streamUrl) {
-                        this.quality = quality.value
-                        this.type = if (streamUrl.endsWith(".m3u8")) ExtractorLinkType.M3U8
-                        else ExtractorLinkType.VIDEO
+            qualities.values.forEach { rawList ->
+                val list = rawList as? List<*> ?: return@forEach
+                list.forEach { item ->
+                    val m = item as? Map<*, *> ?: return@forEach
+                    val streamUrl = m["url"]?.toString()?.trim()
+                    if (streamUrl.isNullOrEmpty() || !streamUrl.startsWith("http")) return@forEach
+                    callback(newExtractorLink("Dailymotion", "Dailymotion", streamUrl) {
+                        this.type = ExtractorLinkType.M3U8
+                        this.referer = "https://www.dailymotion.com/"
                         this.headers = mapOf("Referer" to "https://www.dailymotion.com/")
-                    }
-                )
-                found = true
+                    })
+                    found = true
+                }
             }
-            return found
-        } catch (_: Exception) { return false }
+            found
+        } catch (_: Exception) {
+            false
+        }
     }
 }

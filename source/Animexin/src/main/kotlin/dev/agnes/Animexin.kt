@@ -12,7 +12,7 @@ import org.jsoup.nodes.Document
 
 /**
  * Ekstensi CloudStream 3 untuk AnimeXin (app.animexin.ch) - donghua/anime China Sub Indo.
- * Server per episode dipilih via query param `?s=N` (Rumble, Dailymotion, Dood).
+ * Server per episode dipilih via query param `?s=N` (Dailymotion, Rumble, Ok.ru, dst).
  */
 class Animexin : MainAPI() {
     private val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
@@ -314,47 +314,40 @@ class Animexin : MainAPI() {
     }
 
     /**
-     * Dailymotion: halaman player (mis. geo.dailymotion.com/player/xhojl.html?video=ID)
-     * memuat master playlist cdndirector.dailymotion.com. Ekstrak m3u8-nya, lalu
-     * serahkan ke M3u8Helper untuk pemilihan kualitas.
+     * Dailymotion: ambil video id dari URL iframe (geo.dailymotion?video=ID atau
+     * www.dailymotion.com/embed/video/ID), lalu ambil metadata player yang berisi
+     * master playlist m3u8 di cdndirector. Playlist master multi-kualitas di-load
+     * langsung oleh player (tanpa M3u8Helper) agar tidak gagal saat prefetch.
      */
-    private suspend fun extractDailymotion(pageUrl: String, label: String, callback: (ExtractorLink) -> Unit): Boolean {
-        try {
-            val manifestRegex = Regex("""https://cdndirector\.dailymotion\.com/[^"\\\s]+""")
-
-            var html = app.get(pageUrl, headers = mapOf("User-Agent" to ua, "Referer" to "https://app.animexin.ch/")).text
-            var m3u8 = manifestRegex.find(html)?.value?.replace("\\/", "/")
-
-            // Fallback: coba halaman video publik
-            if (m3u8.isNullOrBlank()) {
-                val vid = Regex("""video=([A-Za-z0-9]+)""").find(pageUrl)?.groupValues?.getOrNull(1)
-                    ?: Regex("""/video/([A-Za-z0-9]+)""").find(pageUrl)?.groupValues?.getOrNull(1)
-                if (vid != null) {
-                    html = app.get("https://www.dailymotion.com/video/$vid",
-                        headers = mapOf("User-Agent" to ua)).text
-                    m3u8 = manifestRegex.find(html)?.value?.replace("\\/", "/")
+    private suspend fun extractDailymotion(iframeUrl: String, label: String, callback: (ExtractorLink) -> Unit): Boolean {
+        val vid = Regex("""video=([A-Za-z0-9]+)""").find(iframeUrl)?.groupValues?.getOrNull(1)
+            ?: Regex("""/embed/video/([A-Za-z0-9]+)""").find(iframeUrl)?.groupValues?.getOrNull(1)
+            ?: Regex("""/video/([A-Za-z0-9]+)""").find(iframeUrl)?.groupValues?.getOrNull(1)
+            ?: return false
+        return try {
+            val json = tryParseJson<Map<String, Any?>>(app.get(
+                "https://www.dailymotion.com/player/metadata/video/$vid",
+                headers = mapOf("User-Agent" to ua, "Referer" to "https://www.dailymotion.com/")).text
+            ) ?: return false
+            val qualities = json["qualities"] as? Map<*, *> ?: return false
+            var found = false
+            qualities.values.forEach { rawList ->
+                val list = rawList as? List<*> ?: return@forEach
+                list.forEach { item ->
+                    val m = item as? Map<*, *> ?: return@forEach
+                    val streamUrl = m["url"]?.toString()?.trim()
+                    if (streamUrl.isNullOrEmpty() || !streamUrl.startsWith("http")) return@forEach
+                    callback(newExtractorLink("Dailymotion", label, streamUrl) {
+                        this.type = ExtractorLinkType.M3U8
+                        this.referer = "https://www.dailymotion.com/"
+                        this.headers = mapOf("Referer" to "https://www.dailymotion.com/")
+                    })
+                    found = true
                 }
             }
-            if (m3u8.isNullOrBlank()) return false
-
-            val links = M3u8Helper.generateM3u8(
-                source = "Dailymotion",
-                streamUrl = m3u8,
-                referer = pageUrl,
-                headers = mapOf("User-Agent" to ua, "Referer" to pageUrl)
-            )
-            if (links.isNotEmpty()) {
-                links.forEach { callback(it) }
-                return true
-            }
-            callback(newExtractorLink("Dailymotion", label, m3u8) {
-                this.type = ExtractorLinkType.M3U8
-                this.referer = pageUrl
-                this.headers = mapOf("User-Agent" to ua, "Referer" to pageUrl)
-            })
-            return true
+            found
         } catch (_: Exception) {
-            return false
+            false
         }
     }
 }
