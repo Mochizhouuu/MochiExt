@@ -115,7 +115,7 @@ class AnichinMoe : MainAPI() {
                 else if (cleanTitle.isNotEmpty()) cleanTitle
                 else if (numText.isNotEmpty()) numText
                 else "Special"
-                if (dateText.isNotEmpty()) addDate(dateText, "MMMM d, yyyy")
+                if (!dateText.isNullOrBlank()) addDate(dateText, "MMMM d, yyyy")
             }
         }
         return out
