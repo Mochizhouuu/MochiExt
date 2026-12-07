@@ -139,7 +139,8 @@ class Animexin : MainAPI() {
             if (href.isEmpty()) return@mapNotNull null
             val epNum = a.attr("data-ep").trim().toIntOrNull()
             newEpisode(href) {
-                this.episode = epNum
+                // 0 utk entry tanpa data-ep: hindari tabrakan id dedup di CloudStream V5
+                this.episode = epNum ?: 0
                 this.name = when {
                     epCount == 1 -> "Movie"
                     epNum != null -> "Episode $epNum"

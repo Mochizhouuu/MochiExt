@@ -110,7 +110,10 @@ class AnichinMoe : MainAPI() {
             val cleanTitle = titleText.replace(Regex("Subtitle Indonesia\\b"), "").trim()
 
             out += newEpisode(href) {
-                this.episode = num
+                // Nomer 0 utk entry tanpa nomor (PV/special): CloudStream V5 menghitung
+                // id episode dari (episode ?: index+1) lalu dedup — entry null di awal
+                // list akan menabrak id Episode 1 dan membuat episode 1 hilang.
+                this.episode = num ?: 0
                 this.name = if (num != null) "Episode $num"
                 else if (cleanTitle.isNotEmpty()) cleanTitle
                 else if (numText.isNotEmpty()) numText
