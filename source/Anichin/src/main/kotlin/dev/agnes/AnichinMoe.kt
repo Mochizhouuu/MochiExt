@@ -314,7 +314,8 @@ class AnichinMoe : MainAPI() {
                             this.headers = mapOf("Referer" to "https://rumble.com/")
                         }
                     )
-                found = true
+                    found = true
+                }
             }
         } catch (_: Exception) { }
 
