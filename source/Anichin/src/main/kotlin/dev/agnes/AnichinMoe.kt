@@ -283,27 +283,37 @@ class AnichinMoe : MainAPI() {
                 referer = "https://rumble.com/").text
             val json = tryParseJson<Map<String, Any?>>(text) ?: throw ErrorLoadingException("bad json")
             val ua = json["ua"] as? Map<*, *> ?: throw ErrorLoadingException("no ua")
-            ua.forEach { (key, value) ->
-                val qInt = key.toString().toIntOrNull() ?: return@forEach
-                val list = value as? List<*> ?: return@forEach
-                val streamUrl = list.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }
-                    ?: return@forEach
-                val qual = when (qInt) {
-                    1080 -> Qualities.P1080
-                    720 -> Qualities.P720
-                    480 -> Qualities.P480
-                    360 -> Qualities.P360
-                    240 -> Qualities.P240
-                    else -> Qualities.Unknown
+            // u3 bisa flat ({"720": [url]}) atau per-tier ({"tar": {"720": {"url": ...}}});
+            // tier "audio" di-skip karena hanya stream audio, bukan video.
+            ua.forEach { (tierKey, tierVal) ->
+                if (tierKey.toString().equals("audio", ignoreCase = true)) return@forEach
+                val entries = when (tierVal) {
+                    is Map<*, *> -> tierVal
+                    else -> mapOf(tierKey to tierVal)
                 }
-                callback(
-                    newExtractorLink("Rumble", "Rumble ${qInt}p", streamUrl) {
-                        this.quality = qual.value
-                        this.type = if (streamUrl.endsWith(".m3u8")) ExtractorLinkType.M3U8
-                        else ExtractorLinkType.VIDEO
-                        this.headers = mapOf("Referer" to "https://rumble.com/")
+                entries.forEach { (qKey, qVal) ->
+                    val streamUrl = when (qVal) {
+                        is List<*> -> qVal.firstOrNull()?.toString()
+                        is Map<*, *> -> qVal["url"]?.toString()
+                        else -> qVal?.toString()
+                    }?.takeIf { it.isNotBlank() } ?: return@forEach
+                    val qInt = qKey.toString().toIntOrNull()
+                    val qual = when (qInt) {
+                        1080 -> Qualities.P1080
+                        720 -> Qualities.P720
+                        480 -> Qualities.P480
+                        360 -> Qualities.P360
+                        240 -> Qualities.P240
+                        else -> Qualities.Unknown
                     }
-                )
+                    callback(
+                        newExtractorLink("Rumble", "Rumble ${qInt?.let { "$it p" } ?: qKey}", streamUrl) {
+                            this.quality = qual.value
+                            this.type = if (streamUrl.endsWith(".m3u8")) ExtractorLinkType.M3U8
+                            else ExtractorLinkType.VIDEO
+                            this.headers = mapOf("Referer" to "https://rumble.com/")
+                        }
+                    )
                 found = true
             }
         } catch (_: Exception) { }
@@ -312,8 +322,12 @@ class AnichinMoe : MainAPI() {
             try {
                 val html = app.get("https://rumble.com/embed/$id/",
                     referer = "https://rumble.com/").text
-                val m3u8 = Regex("""https:\\/?/?rumble\.com\\/?/hls-vod\\/?/[a-zA-Z0-9-]+\\/?/playlist\.m3u8""")
-                    .find(html)?.value?.replace("\\/", "/")
+                // Rumble kini menyajikan URL hls-vod ganda-escaped di halamannya
+                // (bukan lagi bentuk tunggal), jadi cukup ambil id vod alfanumeriknya
+                // lalu susun URL playlist kanonik.
+                val vodId = Regex("""hls-vod[\\/]+([a-zA-Z0-9-]+)""")
+                    .find(html)?.groupValues?.getOrNull(1)
+                val m3u8 = vodId?.let { "https://rumble.com/hls-vod/$it/playlist.m3u8" }
                 if (!m3u8.isNullOrBlank()) {
                     val links = M3u8Helper.generateM3u8(
                         source = "Rumble",
