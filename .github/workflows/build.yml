@@ -18,6 +18,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Version ekstensi naik otomatis tiap build (run_number repo, monotonic) —
+      # app membandingkan versi json vs terpasang untuk mendeteksi update.
+      EXT_VERSION: ${{ github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -86,3 +90,4 @@ jobs:
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@builds/plugins.json" || true
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@builds/repo.json" || true
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@builds/Anichin.cs3" || true
+          curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@builds/Animexin.cs3" || true

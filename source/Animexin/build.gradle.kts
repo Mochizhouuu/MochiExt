@@ -1,4 +1,4 @@
-version = 1
+version = System.getenv("EXT_VERSION")?.toIntOrNull() ?: 1
 
 cloudstream {
     language = "id"
