@@ -109,15 +109,23 @@ class AnichinMoe : MainAPI() {
             val num = numText.toIntOrNull()
             val cleanTitle = titleText.replace(Regex("Subtitle Indonesia\\b"), "").trim()
 
+            // Situs sesekali salah ketik epl-num (mis. episode 12 diberi label "06");
+            // angka di judul lebih tepercaya bila bertentangan. Angka desimal
+            // (mis. 8.5) tak muat di field Int, jadi tetap episode 0 agar id
+            // dedup V5 tidak bertabrakan, dan namanya diberi label eksplisit.
+            val titleNum = Regex("""Episode\s*(\d+(?:\.\d+)?)""").find(cleanTitle)
+                ?.groupValues?.getOrNull(1)
+            val finalNum = titleNum?.takeIf { it.toIntOrNull() != num }?.toIntOrNull() ?: num
+
             out += newEpisode(href) {
-                // Nomer 0 utk entry tanpa nomor (PV/special): CloudStream V5 menghitung
-                // id episode dari (episode ?: index+1) lalu dedup — entry null di awal
-                // list akan menabrak id Episode 1 dan membuat episode 1 hilang.
-                this.episode = num ?: 0
-                this.name = if (num != null) "Episode $num"
-                else if (cleanTitle.isNotEmpty()) cleanTitle
-                else if (numText.isNotEmpty()) numText
-                else "Special"
+                this.episode = finalNum ?: 0
+                this.name = when {
+                    finalNum != null -> "Episode $finalNum"
+                    titleNum != null -> "Episode $titleNum"
+                    cleanTitle.isNotEmpty() -> cleanTitle
+                    numText.isNotEmpty() -> numText
+                    else -> "Special"
+                }
                 if (!dateText.isNullOrBlank()) addDate(dateText, "MMMM d, yyyy")
             }
         }
