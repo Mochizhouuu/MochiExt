@@ -359,7 +359,13 @@ class AnichinMoe : MainAPI() {
         return found
     }
 
-    /** Ok.ru mirror: parse data-options JSON (flashvars.metadata.videos) */
+    /**
+     * Ok.ru mirror: parse data-options JSON (flashvars.metadata).
+     * Utamakan manifest HLS adaptif (hlsManifestUrl): semua kualitas dalam satu
+     * sumber, player menurunkan kualitas otomatis saat jaringan lambat — varian
+     * mp4 individual kadang hanya rendition "mobile" yang bisa diakses.
+     * Varian mp4 progresif (metadata.videos) dipakai sebagai fallback.
+     */
     private suspend fun extractOkru(url: String, callback: (ExtractorLink) -> Unit): Boolean {
         try {
             val html = app.get(url, referer = mainUrl).text
@@ -372,28 +378,47 @@ class AnichinMoe : MainAPI() {
             val metadata = (metadataRaw as? Map<*, *>)
                 ?: (metadataRaw as? String)?.let { tryParseJson<Map<String, Any?>>(it) }
                 ?: return false
-            val videos = metadata["videos"] as? List<*> ?: return false
+
             var found = false
-            videos.forEach { v ->
-                val map = v as? Map<*, *> ?: return@forEach
-                val videoUrl = map["url"]?.toString() ?: return@forEach
-                if (!videoUrl.startsWith("http")) return@forEach
-                val qualityName = map["name"]?.toString() ?: "SD"
-                val quality = when (qualityName.lowercase()) {
-                    "full" -> Qualities.P1080.value
-                    "hd" -> Qualities.P720.value
-                    "sd" -> Qualities.P480.value
-                    "low" -> Qualities.P360.value
-                    else -> Qualities.Unknown.value
-                }
-                callback(
-                    newExtractorLink("Okru", "Okru ${qualityName}", videoUrl) {
-                        this.quality = quality
-                        this.type = ExtractorLinkType.VIDEO
-                        this.referer = url
-                    }
+            val hlsUrl = metadata["hlsManifestUrl"]?.toString()?.takeIf { it.startsWith("http") }
+            if (!hlsUrl.isNullOrBlank()) {
+                val links = M3u8Helper.generateM3u8(
+                    source = "Okru",
+                    streamUrl = hlsUrl,
+                    referer = url,
+                    headers = mapOf("Referer" to url)
                 )
-                found = true
+                if (links.isNotEmpty()) {
+                    links.forEach { callback(it) }
+                    found = true
+                }
+            }
+
+            // Fallback: varian mp4 progresif dari metadata.videos
+            if (!found) {
+                val videos = metadata["videos"] as? List<*>
+                videos?.forEach { v ->
+                    val map = v as? Map<*, *> ?: return@forEach
+                    val videoUrl = map["url"]?.toString() ?: return@forEach
+                    if (!videoUrl.startsWith("http")) return@forEach
+                    val qualityName = map["name"]?.toString() ?: "SD"
+                    val quality = when (qualityName.lowercase()) {
+                        "full" -> Qualities.P1080.value
+                        "hd" -> Qualities.P720.value
+                        "sd" -> Qualities.P480.value
+                        "low" -> Qualities.P360.value
+                        "lowest", "mobile" -> Qualities.P240.value
+                        else -> Qualities.Unknown.value
+                    }
+                    callback(
+                        newExtractorLink("Okru", "Okru ${qualityName}", videoUrl) {
+                            this.quality = quality
+                            this.type = ExtractorLinkType.VIDEO
+                            this.referer = url
+                        }
+                    )
+                    found = true
+                }
             }
             return found
         } catch (_: Exception) { return false }
