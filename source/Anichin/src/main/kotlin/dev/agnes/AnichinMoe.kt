@@ -263,6 +263,10 @@ class AnichinMoe : MainAPI() {
                 src.contains("vidara.to") ->
                     extractPackedVidHide(src, callback)
 
+                src.contains("streamruby") || src.contains("nuvorel") ||
+                src.contains("rubyvidhub") || src.contains("streamwish") ->
+                    extractStreamruby(src, callback)
+
                 src.contains("player.nunadrama.sbs") || src.contains("geo.dailymotion.com") -> {
                     val videoId = Regex("""video=([a-zA-Z0-9]+)""").find(src)
                         ?.groupValues?.getOrNull(1)
@@ -422,6 +426,35 @@ class AnichinMoe : MainAPI() {
             }
             return found
         } catch (_: Exception) { return false }
+    }
+
+    /**
+     * Streamruby-family mirrors (nuvorel, rubyvidhub, streamwish, streamruby):
+     * m3u8 tertanam di halaman embed; CDN-nya memblokir IP datacenter (403),
+     * tapi dari IP residensial biasanya bisa.
+     */
+    private suspend fun extractStreamruby(url: String, callback: (ExtractorLink) -> Unit): Boolean {
+        return try {
+            val html = app.get(url, referer = mainUrl).text
+            val m3u8 = Regex("""https?://[^"'\s<>]+?\.m3u8[^"'\s<>]*""").find(html)?.value
+                ?: return false
+            val links = M3u8Helper.generateM3u8(
+                source = "Streamruby",
+                streamUrl = m3u8,
+                referer = url,
+                headers = mapOf("Referer" to url)
+            )
+            if (links.isNotEmpty()) {
+                links.forEach { callback(it) }
+            } else {
+                callback(newExtractorLink("Streamruby", "Streamruby", m3u8) {
+                    this.type = ExtractorLinkType.M3U8
+                    this.referer = url
+                    this.headers = mapOf("Referer" to url)
+                })
+            }
+            true
+        } catch (_: Exception) { false }
     }
 
     /** VidHide-family mirrors: unpack packed/eval JS then find m3u8 */

@@ -244,6 +244,10 @@ class Animexin : MainAPI() {
                 src.contains("ok.ru") ->
                     extractOkru(src, label, callback)
 
+                src.contains("streamruby") || src.contains("nuvorel") ||
+                src.contains("rubyvidhub") || src.contains("streamwish") ->
+                    extractStreamruby(src, label, callback)
+
                 else -> {
                     // Server "Dood" (my3cloud) & lainnya: serahkan ke extractor bawaan CS3
                     loadExtractor(src, data, subtitleCallback, callback)
@@ -395,6 +399,35 @@ class Animexin : MainAPI() {
             }
             return found
         } catch (_: Exception) { return false }
+    }
+
+    /**
+     * Streamruby-family mirrors (streamwish, nuvorel, rubyvidhub, streamruby):
+     * m3u8 tertanam di halaman embed; CDN-nya memblokir IP datacenter (403),
+     * tapi dari IP residensial biasanya bisa.
+     */
+    private suspend fun extractStreamruby(url: String, label: String, callback: (ExtractorLink) -> Unit): Boolean {
+        return try {
+            val html = app.get(url, headers = mapOf("User-Agent" to ua, "Referer" to "https://app.animexin.ch/")).text
+            val m3u8 = Regex("""https?://[^"'\s<>]+?\.m3u8[^"'\s<>]*""").find(html)?.value
+                ?: return false
+            val links = M3u8Helper.generateM3u8(
+                source = "Streamruby",
+                streamUrl = m3u8,
+                referer = url,
+                headers = mapOf("Referer" to url)
+            )
+            if (links.isNotEmpty()) {
+                links.forEach { callback(it) }
+            } else {
+                callback(newExtractorLink("Streamruby", "$label (hls)", m3u8) {
+                    this.type = ExtractorLinkType.M3U8
+                    this.referer = url
+                    this.headers = mapOf("Referer" to url)
+                })
+            }
+            true
+        } catch (_: Exception) { false }
     }
 
     /**
